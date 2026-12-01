@@ -11,7 +11,7 @@ deploy could build an image the gate never saw.
 
 `composer.json` gains `config.platform.php` `8.5.13`, so `composer update` on a host
 with a different PHP resolves the way the image will; the lock records it as
-`platform-overrides`. Adding it changed the lock's content hash and nothing else: no
+`platform-overrides`. Beyond that block, it changed only the lock's content hash: no
 package moved. `require.php` stays `^8.3`.
 
 The price: an Alpine security refresh under the same PHP patch no longer arrives on a
