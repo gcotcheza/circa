@@ -5,7 +5,7 @@
 # system user so bind-mounted files keep sane ownership and artisan never has to
 # be run as root on the host — that is what poisoned Scribly's cache files).
 # =============================================================================
-FROM php:8.5-fpm-alpine
+FROM php:8.5.13-fpm-alpine3.24@sha256:51414d5291758fe27f58a64c7e8a078465d32cc7dcef7bda803f5b36019802e0
 
 ARG APP_UID=990
 ARG APP_GID=983
