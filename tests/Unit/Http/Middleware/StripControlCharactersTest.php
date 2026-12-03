@@ -36,8 +36,6 @@ final class StripControlCharactersTest extends TestCase
 
     public function test_a_form_feed_in_front_of_a_digit_becomes_the_digit(): void
     {
-        // The whole point: `is_numeric("\x0C5")` is true and PHP's trim() does
-        // not remove the form feed, so this string reaches BigNumber and throws.
         self::assertSame('5', $this->clean(['kcal' => "\x0C5"])['kcal']);
     }
 

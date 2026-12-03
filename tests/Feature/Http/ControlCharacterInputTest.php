@@ -21,11 +21,7 @@ use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
  *
  * The one doing damage is a NUL in the MIDDLE of a value, where TrimStrings —
  * an end-trimmer — never looked: "Chicken\x00 curry" was stored as "Chicken",
- * the rest of the name gone, with no error raised anywhere. The form feed is
- * the other half of the story: `is_numeric("\x0C5")` is true and PHP's `trim()`
- * leaves it in place, so the validator throws instead of answering — kept off
- * that path today only by Laravel's own trim happening to remove it first,
- * which is the argument in StripControlCharacters.
+ * the rest of the name gone, with no error raised anywhere.
  *
  * These are HTTP tests on purpose: the fix is a middleware, and what has to
  * hold is what a REQUEST does, in the stack's real order.
@@ -39,9 +35,8 @@ final class ControlCharacterInputTest extends TestCase
 
     public function test_a_form_feed_in_front_of_a_number_saves_the_number(): void
     {
-        // Green before this middleware too — Laravel's trim reaches a LEADING
-        // form feed first. Pinned anyway: it is the value the crash is about,
-        // and nothing should quietly start refusing or storing it differently.
+        // Green without this middleware too, as TrimStrings removes a leading form feed;
+        // pinned so nothing starts refusing or storing it differently.
         $this->from('/')->post('/meals', $this->payload([
             ['name' => 'Cappuccino', 'basis' => 'absolute', 'kcal' => "\x0C120"],
         ]))->assertSessionHasNoErrors()->assertRedirect();
@@ -93,8 +88,7 @@ final class ControlCharacterInputTest extends TestCase
 
     public function test_a_ceiling_still_refuses_in_words(): void
     {
-        // The stripped value is still weighed, not waved through — and `max` on
-        // a number is the rule the form-feed crash lives on.
+        // The stripped value is still weighed, not waved through.
         $this->from('/')->post('/meals', $this->payload([
             ['name' => 'Impossible', 'basis' => 'per_100g', 'grams' => 100, 'kcal_per_100g' => "\x0C5000"],
         ]))->assertSessionHasErrors('items.0.kcal_per_100g');
@@ -119,7 +113,7 @@ final class ControlCharacterInputTest extends TestCase
         self::assertLessThan(
             $at(TrimStrings::class),
             $at(StripControlCharacters::class),
-            'trimming a value still holding a form feed leaves the form feed.'
+            'a space the strip exposes, as in "5 \x01", is only trimmed when the strip runs first.'
         );
 
         self::assertLessThan(
