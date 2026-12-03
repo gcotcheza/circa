@@ -463,25 +463,31 @@ dc exec -T postgres psql -U health_tracker -d postgres -tAc \
     }
 
 # --- .env.testing --------------------------------------------------------
-# Written INSIDE the container so it lands owned by the container's user —
-# `key:generate` rewrites this file, and it cannot if the host created it as
-# root.
+# Written INSIDE the container so it lands owned by the container's user, in
+# one mv with its fresh APP_KEY already in: never keyless, never half-written.
 #
 # It is gitignored, so a fresh checkout never has one. Derived from the committed
 # template with the DB pointed at this stack's postgres service; the credentials
 # are the throwaway ones from docker-compose.ci.yml, so nothing here can reach
 # a real database even if DB_HOST were wrong.
 if ! in_app test -f .env.testing; then
-    say 'deriving .env.testing from .env.testing.example'
+    say 'deriving the testing settings from their committed template'
     in_app sh -eu -c '
-        cp .env.testing.example .env.testing
-        sed -i \
+        tmp=$(mktemp .env.testing.XXXXXX)
+        trap "rm -f $tmp" EXIT
+        sed \
+            -e "/^APP_KEY=/d" \
             -e "s/^DB_HOST=.*/DB_HOST=postgres/" \
             -e "s/^DB_PORT=.*/DB_PORT=5432/" \
             -e "s/^DB_DATABASE=.*/DB_DATABASE=health_tracker_test/" \
             -e "s/^DB_USERNAME=.*/DB_USERNAME=health_tracker/" \
             -e "s/^DB_PASSWORD=.*/DB_PASSWORD=ci-not-a-secret/" \
-            .env.testing
+            .env.testing.example > "$tmp"
+        key=$(head -c 32 /dev/urandom | base64)
+        test "${#key}" -eq 44
+        printf "APP_KEY=base64:%s\n" "$key" >> "$tmp"
+        chmod 644 "$tmp"
+        mv "$tmp" .env.testing
     '
 fi
 
@@ -495,12 +501,6 @@ if ! in_app test -f vendor/autoload.php; then
     # composer.json's post-install/update hooks: whatever extracted the archives,
     # no code path under vendor/ may be world-writable (audit C1).
     in_app sh -c 'find vendor -perm -0002 ! -type l -exec chmod go-w {} +'
-fi
-
-if in_app grep -q '^APP_KEY=$' .env.testing 2>/dev/null; then
-    say 'generating a testing APP_KEY'
-    note 'fresh, and decrypts nothing in production'
-    in_app php artisan key:generate --env=testing --no-interaction >/dev/null
 fi
 
 # --- Prove which database we are pointed at ------------------------------
