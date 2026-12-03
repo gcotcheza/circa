@@ -313,12 +313,15 @@ as EMPTY in the browser and as a one-character name on the server, so the
 browser refused what the server accepts; a NUL had it the other way about,
 since PHP strips that one and JavaScript does not. Every set in the evaluator
 is now PHP's own, measured rather than remembered, and those characters are
-part of the generated case set so the gap cannot reopen quietly. One case
-cannot be generated: `is_numeric("\x0C5")` is true while `trim()` leaves the
-form feed in place, so Laravel hands `BigNumber` a string it cannot read and
-`max` throws a `MathException` instead of refusing anything — the server does
-not answer, it 500s, and there is no sentence to agree with. The evaluator's
-form-feed handling is pinned by a direct assertion instead.
+part of the generated case set so the gap cannot reopen quietly.
+
+**The cases are answered after `StripControlCharacters`, as a request would
+be, not as the bare validator would.** That middleware removes the C0 controls
+(bar tab, newline and carriage return, and never in a password) before any rule
+runs, so the case generator passes each probe through it first and the
+evaluator strips the same set before it judges a box. Laravel 13.45's `numeric`
+refuses `"\v5"` that the middleware has already made `"5"`; judged without the
+strip, the case set held the browser to a refusal no request ever gets.
 
 **The agreement test is what makes the duplication affordable.** It runs in two
 halves and neither is enough alone. `tests/Feature/Validation/

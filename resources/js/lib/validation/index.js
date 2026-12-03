@@ -37,13 +37,17 @@ const UUID = /^[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F
 /* eslint-disable-next-line no-control-regex -- the control characters ARE the charlist PHP uses */
 const PHP_BLANK = /^[ \t\n\r\0\x0B]*$/
 
-/** is_numeric's leading and trailing whitespace, which DOES include form feed. */
-/* eslint-disable-next-line no-control-regex -- the control characters ARE the charlist PHP uses */
-const NUMERIC_STRING = /^[ \t\n\r\x0B\x0C]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0B\x0C]*$/
+/** Laravel's `numeric`: is_numeric's surrounding whitespace less \v and \f, which it refuses since 13.45. */
+const NUMERIC_STRING = /^[ \t\n\r]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r]*$/
 
-/** filter_var(..., FILTER_VALIDATE_INT), which is what `integer` validates through — form feed rejected. */
+/** filter_var(..., FILTER_VALIDATE_INT), which `integer` validates through: \v trimmed, \f refused. */
 /* eslint-disable-next-line no-control-regex -- the control characters ARE the charlist PHP uses */
 const INTEGER_STRING = /^[ \t\n\r\x0B]*[+-]?\d+[ \t\n\r\x0B]*$/
+
+/** StripControlCharacters' class and the keys it leaves alone: no rule ever reads these bytes over HTTP. */
+/* eslint-disable-next-line no-control-regex -- the control characters ARE what the middleware strips */
+const CONTROL_CHARACTERS = /[\x00-\x08\x0B\x0C\x0E-\x1F]/g
+const UNSTRIPPED = new Set(['current_password', 'password', 'password_confirmation'])
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
@@ -73,10 +77,12 @@ export function fieldFor(catalogue, request, field) {
  * on purpose covering three different silences (value fine, server-only rule,
  * unexported field) that all mean: say nothing yet, let submit answer it.
  */
-export function messageFor(catalogue, request, field, data) {
+export function messageFor(catalogue, request, field, typed) {
   const found = fieldFor(catalogue, request, field)
 
   if (!found) return null
+
+  const data = stripControlCharacters(typed)
 
   const rules = found.entry.rules ?? []
   const names = rules.map((rule) => rule.rule)
@@ -269,6 +275,20 @@ export function valueAt(data, path) {
   return current
 }
 
+/** StripControlCharacters over the whole form, keyed by dotted path the way TransformsRequest keys it. */
+export function stripControlCharacters(value, key = '') {
+  if (typeof value === 'string') {
+    return UNSTRIPPED.has(key) ? value : value.replace(CONTROL_CHARACTERS, '')
+  }
+
+  const nested = (inner, at) => stripControlCharacters(inner, key === '' ? String(at) : `${key}.${at}`)
+
+  if (Array.isArray(value)) return value.map(nested)
+  if (!isPlainObject(value)) return value
+
+  return Object.fromEntries(Object.entries(value).map(([at, inner]) => [at, nested(inner, at)]))
+}
+
 /** PHP's trim(), for the numbers Laravel trims before it weighs them. */
 function phpTrim(value) {
   /* eslint-disable-next-line no-control-regex -- as above: PHP's trim() charlist, spelled out */
@@ -296,6 +316,14 @@ function isInteger(value) {
 
 function isArray(value) {
   return value !== null && typeof value === 'object'
+}
+
+function isPlainObject(value) {
+  if (value === null || typeof value !== 'object') return false
+
+  const prototype = Object.getPrototypeOf(value)
+
+  return prototype === Object.prototype || prototype === null
 }
 
 function count(value) {
