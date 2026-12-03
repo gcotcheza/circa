@@ -187,6 +187,17 @@ test('a control character before a number is stripped, as the server strips it',
   assert.deepEqual(stripControlCharacters({ items: [{ password: 'a\fb' }] }), { items: [{ password: 'ab' }] })
 })
 
+test('only arrays and plain objects are walked: a Date or a Blob passes through as it came', () => {
+  const taken = new Date(0)
+  const photo = new Blob(['a\fb'])
+  const stripped = stripControlCharacters({ taken, photo, note: 'a\fb', extra: Object.assign(Object.create(null), { n: 'c\vd' }) })
+
+  assert.equal(stripped.taken, taken)
+  assert.equal(stripped.photo, photo)
+  assert.equal(stripped.note, 'ab')
+  assert.equal(stripped.extra.n, 'cd')
+})
+
 test('a field nobody exported is silence, not a crash', () => {
   assert.equal(messageFor(catalogue, 'MealRequest', 'not_a_field', { not_a_field: '' }), null)
   assert.equal(messageFor(catalogue, 'NoSuchRequest', 'time', { time: '' }), null)
