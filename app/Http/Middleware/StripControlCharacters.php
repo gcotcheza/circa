@@ -21,7 +21,7 @@ use Illuminate\Foundation\Http\Middleware\TransformsRequest;
  * `is_numeric("\x0C5")` is true while PHP's `trim()` leaves the form feed in
  * place, so Laravel hands BigNumber an unreadable string and `numeric` throws
  * a NumberFormatException instead of refusing anything — worth reporting
- * upstream, and the reason CaseGenerator excludes the value by name. No
+ * upstream; CaseGenerator answers its probes through this middleware. No
  * request reaches it today, but only because TrimStrings trims through a `/u`
  * regex whose `\s` happens to match a form feed, and that regex falls back to
  * PHP's `trim()`, which does not, on any string that is not valid UTF-8.

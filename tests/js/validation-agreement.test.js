@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
-import { fieldFor, messageFor } from '../../resources/js/lib/validation/index.js'
+import { fieldFor, messageFor, stripControlCharacters } from '../../resources/js/lib/validation/index.js'
 
 /**
  * THE AGREEMENT TEST: the browser says what the server says, or says nothing.
@@ -139,11 +139,8 @@ test('a comma is not a number, which is why the caller transforms first', () => 
 
 /**
  * WHITESPACE IS WHERE THE TWO LANGUAGES DISAGREE MOST QUIETLY — the fixtures
- * carry PHP's exotic whitespace characters, and this pins two cases they
- * cannot generate: is_numeric and filter_var disagreeing on a form feed, and
- * a form feed before a digit making Laravel's `max` throw rather than
- * answer, so there is no server sentence to generate a case from. See
- * docs/rationale-frontend.md § "Saying it before the round trip"
+ * carry PHP's exotic whitespace characters, and this pins what they say
+ * about a blank box. See docs/rationale-frontend.md § "Saying it before the round trip"
  */
 test('whitespace is PHP\'s idea of it, not JavaScript\'s', () => {
   const empty = { items: [{ name: '\u00a0' }] }
@@ -162,16 +159,32 @@ test('whitespace is PHP\'s idea of it, not JavaScript\'s', () => {
       `PHP trims ${JSON.stringify(blank)}, so the browser must call the box empty too`,
     )
   }
+})
 
-  // A form feed is whitespace to is_numeric but not filter_var, so the same string is a number but not an integer.
-  assert.equal(messageFor(catalogue, 'MealRequest', 'items.0.kcal', { items: [{ kcal: '\f5' }] }), null)
-  assert.match(
-    messageFor(catalogue, 'HealthReportRequest', 'days', { days: '\f5' }),
-    /must be an integer/,
+/**
+ * The validator alone refuses "\v5" since Laravel 13.45, but no request ever
+ * hands it one: StripControlCharacters runs first, so the box holds "5".
+ */
+test('a control character before a number is stripped, as the server strips it', () => {
+  const answered = (data) => cases.find((subject) => subject.request === 'MealEstimateRequest'
+    && subject.field === 'items.0.kcal' && JSON.stringify(subject.data) === JSON.stringify(data))
+
+  for (const typed of ['\v5', '\f5', '\x005']) {
+    const data = { items: [{ kcal: typed }] }
+    const server = answered(data)
+
+    assert.ok(server, `no generated case for ${JSON.stringify(typed)}`)
+    assert.equal(server.expected, null, `the server takes ${JSON.stringify(typed)} as the number 5`)
+    assert.equal(messageFor(catalogue, 'MealEstimateRequest', 'items.0.kcal', data), server.expected)
+    assert.equal(messageFor(catalogue, 'HealthReportRequest', 'days', { days: typed }), null)
+  }
+
+  assert.equal(
+    stripControlCharacters({ password: '\v5', items: [{ password: '\v5' }] }).password,
+    '\v5',
+    'a password is whatever was typed',
   )
-
-  // A vertical tab is whitespace to both.
-  assert.equal(messageFor(catalogue, 'HealthReportRequest', 'days', { days: '\v5' }), null)
+  assert.deepEqual(stripControlCharacters({ items: [{ password: 'a\fb' }] }), { items: [{ password: 'ab' }] })
 })
 
 test('a field nobody exported is silence, not a crash', () => {

@@ -8,6 +8,9 @@ use Throwable;
 use RuntimeException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use App\Http\Middleware\StripControlCharacters;
 use Illuminate\Support\Facades\Validator as ValidatorFactory;
 
 /**
@@ -28,16 +31,8 @@ final class CaseGenerator
     /** Characters where PHP's whitespace and JavaScript's part company, measured rather than remembered. */
     private const EXOTIC = [
         "\u{00A0}", "\u{00A0}5", "5\u{00A0}", "\u{FEFF}", "\u{3000}", "\u{2028}",
-        "\x0C", "\x0B5", "\0",
+        "\x0C", "\x0B5", "\x0C5", "\x005", "\0",
     ];
-
-    /*
-     * A form feed before a digit is deliberately NOT probed: `max` throws
-     * rather than refuses, so there is no sentence to agree with. Worth
-     * reporting upstream of this repo. StripControlCharacters keeps these
-     * bytes off every HTTP request; this generator drives the validator
-     * directly, so the exclusion stays.
-     */
 
     /**
      * Rules needing a table, session or breach corpus, dropped free of cost:
@@ -127,7 +122,7 @@ final class CaseGenerator
      */
     private function firstError(RuleSource $source, array $rules, array $data, string $concrete): ?string
     {
-        $validator = ValidatorFactory::make($data, $rules, $source->messages, $source->attributes);
+        $validator = ValidatorFactory::make($this->posted($data), $rules, $source->messages, $source->attributes);
 
         try {
             $message = $validator->errors()->first($concrete);
@@ -146,6 +141,23 @@ final class CaseGenerator
         }
 
         return $message === '' ? null : $message;
+    }
+
+    /**
+     * The data as the rules see it over HTTP: StripControlCharacters runs first in
+     * the global stack, and the browser's evaluator strips the same way.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function posted(array $data): array
+    {
+        $request = Request::create('/', 'POST', $data);
+
+        (new StripControlCharacters)->handle($request, static fn (): Response => new Response);
+
+        /** @var array<string, mixed> */
+        return $request->request->all();
     }
 
     /**
