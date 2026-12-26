@@ -24,7 +24,7 @@
     "dependencies": {
         "@inertiajs/vue3": "^2.3.27",
         "air-datepicker": "3.6.0",
-        "axios": "^1.21.1",
+        "axios": "^1.22.0",
         "barcode-detector": "^3.2.1",
         "vue": "^3.5.45",
         "zxing-wasm": "3.1.1"
