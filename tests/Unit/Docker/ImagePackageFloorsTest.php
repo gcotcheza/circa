@@ -50,6 +50,7 @@ final class ImagePackageFloorsTest extends TestCase
     public function test_every_floored_package_in_the_app_image_is_at_or_above_its_floor(): void
     {
         self::assertFileIsReadable(self::APK_DATABASE, 'No apk database: run this suite in the app image.');
+        self::assertNotEmpty(self::APP_FLOORS, 'The list of floors is empty, so nothing would be checked.');
 
         $installed = (string) file_get_contents(self::APK_DATABASE);
 
@@ -98,6 +99,25 @@ final class ImagePackageFloorsTest extends TestCase
             $instructions[1],
             self::WEB_DOCKERFILE.'\'s second instruction is not one `apk add` of quoted floors only.',
         );
+    }
+
+    public function test_the_web_service_runs_the_image_built_from_its_dockerfile(): void
+    {
+        $compose = implode("\n", $this->linesWithoutComments('docker-compose.yml'))."\n";
+
+        if (preg_match('/^  web:\n((?: {4}.*\n)+)/m', $compose, $web) !== 1) {
+            self::fail('docker-compose.yml has no `web:` service that this test can read.');
+        }
+
+        self::assertMatchesRegularExpression('/^    build: \.\/docker\/web$/m', $web[1], 'web is not built from '.self::WEB_DOCKERFILE.', so its floors reach no container.');
+        self::assertMatchesRegularExpression('/^    image: health-tracker\/web:latest$/m', $web[1], 'web does not run the image that its own build makes.');
+    }
+
+    public function test_the_floors_did_not_bring_unzip_back_into_the_app_image(): void
+    {
+        self::assertFileIsReadable(self::APK_DATABASE, 'No apk database: run this suite in the app image.');
+
+        self::assertFileDoesNotExist('/usr/bin/unzip', 'busybox brought unzip back: the floors belong before the line that removes it.');
     }
 
     /** @return list<string> */
