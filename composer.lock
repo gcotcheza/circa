@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4b8c8556e9aee489abbba5032dcd0189",
+    "content-hash": "6d2674efa5c7a390dbec20783d66f92c",
     "packages": [
         {
             "name": "anthropic-ai/sdk",
@@ -9134,7 +9134,7 @@
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.5.13"
+        "php": "8.5.14"
     },
     "plugin-api-version": "2.11.0"
 }
