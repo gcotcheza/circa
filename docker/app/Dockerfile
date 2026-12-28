@@ -38,7 +38,10 @@ ARG APP_USER=app
 #             added gd the same way.
 # NB: opcache is compiled into the official php:8.5 images already — running
 #     `docker-php-ext-install opcache` against them fails, so it is not listed.
+# Floors over the base image's own packages: the first Alpine revision with each security fix.
+# Quoted, or the shell reads `>` as a redirect. decision: images-hold-alpine-package-floors
 RUN set -eux; \
+    apk add --no-cache 'libxml2>=2.13.9-r5' 'brotli-libs>=1.2.1-r0' 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'busybox>=1.37.0-r35'; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS linux-headers postgresql-dev icu-dev \
         libjpeg-turbo-dev libpng-dev libzip-dev; \
     apk add --no-cache postgresql-client icu-libs libpq bash libjpeg-turbo libpng libzip; \
