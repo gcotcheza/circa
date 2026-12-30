@@ -56,10 +56,10 @@ final class PinsAgreeTest extends TestCase
     {
         self::assertSame(1, preg_match("/^      - '([\w.-]+):\/data'\n/m", $this->service('redis', self::APP_STACK), $volume), 'Mount a named volume on /data in redis.');
 
-        $withoutImage = preg_replace('/^    image: .*\n/m', '', $this->service('redis-data-owner', self::APP_STACK));
+        self::assertSame(1, preg_match('/^    image: .*\n/m', $this->service('redis', self::APP_STACK), $image), 'Give redis a plain `image:` line.');
 
         self::assertSame(
-            <<<YAML
+            $image[0].<<<YAML
                 restart: 'no'
                 user: '0:0'
                 security_opt: ['no-new-privileges:true']
@@ -68,8 +68,8 @@ final class PinsAgreeTest extends TestCase
                   - '{$volume[1]}:/data'
 
             YAML,
-            $withoutImage,
-            'redis-data-owner runs as root: give it the volume of redis and the chown, and no port or other mount.',
+            $this->service('redis-data-owner', self::APP_STACK),
+            'redis-data-owner runs as root: give it the image and volume of redis and the chown, and no port or other mount.',
         );
     }
 
@@ -97,7 +97,7 @@ final class PinsAgreeTest extends TestCase
 
         self::assertNotEmpty($found[1], "{$compose} names no {$name} image this test can read: adjust the test to the new form.");
         self::assertCount(
-            (int) preg_match_all("/\b{$name}[:@]\w/", $text),
+            (int) preg_match_all("/\bimage['\"]?\s*:[^\n#]*\b{$name}(?![\w.-])/", $text),
             $found[1],
             "{$compose} names a {$name} image in a form this test cannot read: write it as a plain `image:` line.",
         );

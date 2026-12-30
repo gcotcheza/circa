@@ -91,7 +91,7 @@ array returns `422`.
 
 ### Container hardening
 
-Beyond the non-root user, every service in `docker-compose.yml` carries:
+Every service in `docker-compose.yml` carries at least the first of these:
 
 | directive | where | why |
 |---|---|---|
@@ -104,8 +104,8 @@ starts as root and drops privileges, which needs `CHOWN`, `SETUID`, `SETGID`,
 `DAC_OVERRIDE` and `FOWNER`. `redis` runs as its own uid, 2999, from the start, and
 still has the default capabilities too. `redis-data-owner` runs as root for a moment
 before it, hands it the files on its volume and exits, so `docker compose ps -a`
-shows that one as exited. Start the stack with `docker compose up -d`, not with
-`start`, which refuses redis when that one-shot has no container.
+shows that one as exited. Start the stack with `docker compose up -d`:
+`docker compose start` fails for redis if that container has been removed.
 
 ### Redis authentication
 
