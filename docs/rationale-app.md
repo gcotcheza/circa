@@ -20,6 +20,7 @@ the class it names rather than as a replacement for reading the code.
 - [RelinkPhotoProvenanceCommand: what broke and why this is a command, not a migration](#relinkphotoprovenancecommand-what-broke-and-why-this-is-a-command-not-a-migration)
 - [AnalyzeMeal: why a superseded answer is recorded, not applied](#analyzemeal-why-a-superseded-answer-is-recorded-not-applied)
 - [DocumentCall: the rules every structured-output call has to get right](#documentcall-the-rules-every-structured-output-call-has-to-get-right)
+- [Signing in](#signing-in)
 
 ---
 
@@ -802,3 +803,39 @@ cannot turn a decode that used to succeed into one that fails.
 row, uses the same 64. It has to: a document the live call accepted and
 saved would otherwise replay as "no readable answer" on a review screen,
 which is the asymmetry this heading promises is gone.
+
+---
+
+## Signing in
+
+`bootstrap/app.php`, `app/Http/Middleware/CapSignInSize.php`,
+`app/Http/Middleware/StartSession.php`,
+`app/Console/Commands/PruneSessionsCommand.php`
+
+**A refused form** is answered with a redirect and its messages, without its
+input. No screen needs the input back: Inertia keeps the form in the browser.
+One answer in `bootstrap/app.php` handles every refused form. A caller that
+asks for JSON gets Laravel's own 422.
+
+**In front of the sign-in**, the only form a visitor can send:
+
+- `CapSignInSize`, 16 KB. The priority list in `bootstrap/app.php` puts it in
+  front of the limits: by itself the router runs `throttle:` first, whatever
+  the route says.
+- Twenty tries a minute per IPv4 address or IPv6 /64, whatever the name,
+  beside the five per name and address. Tries that fail validation count too.
+  The check that a post comes from our own page stays in front of both, so
+  only posts that pass it are counted.
+
+`RefusedSignInsTest` compares its list of doors with the route table: every
+route that takes something other than a read and asks for no sign-in, whatever
+middleware it does carry. A new one fails there until somebody has looked at it.
+
+**Sessions.** `sessions:prune` deletes expired sessions every hour from the
+`scheduler` container, so that it does not depend on traffic. `StartSession`
+notes no last address for a visitor who is not signed in, so a refused sign-in
+goes back to `/login` by name. It keeps the address to go to after the sign-in
+only up to 500 characters; past that, the visitor starts on the day page.
+
+**Not changed:** the phone's `POST /api/ingest`, which has no session, keeps
+its own key and limit.

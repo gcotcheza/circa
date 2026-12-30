@@ -11,18 +11,22 @@ use App\Observers\MealObserver;
 use App\Services\Pwa\BuildAssets;
 use App\Observers\MealItemObserver;
 use Illuminate\Support\Facades\View;
+use App\Http\Middleware\StartSession;
 use App\Observers\MealMemoryObserver;
 use App\Services\Report\ReportWriter;
 use GuzzleHttp\Client as GuzzleClient;
+use Illuminate\Session\SessionManager;
 use App\Services\Memory\MemoryRecorder;
 use App\Services\Vision\VisionAnalyzer;
 use Illuminate\Support\ServiceProvider;
 use Anthropic\Client as AnthropicClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\IpUtils;
 use App\Services\Report\AnthropicReportWriter;
 use App\Services\Vision\AnthropicVisionAnalyzer;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -38,6 +42,12 @@ final class AppServiceProvider extends ServiceProvider
          * nothing.
          */
         $this->app->singleton(MemoryRecorder::class);
+
+        // As the framework binds its own: without the cache, a route that uses `block()` is a 500.
+        $this->app->singleton(StartSession::class, fn (): StartSession => new StartSession(
+            $this->app->make(SessionManager::class),
+            fn (): CacheFactory => $this->app->make(CacheFactory::class),
+        ));
 
         /*
          * The vision analyzer (step 5).
@@ -164,10 +174,19 @@ final class AppServiceProvider extends ServiceProvider
         /*
          * Login throttle. One account exists, so this is the entire
          * password-guessing surface; five attempts a minute makes an online
-         * attack pointless without locking the owner out for long.
+         * attack pointless without locking the owner out for long. Twenty a
+         * minute per address on top, whatever the name (an IPv6 /64 is one).
          */
-        RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(5)
-            ->by(mb_strtolower((string) $request->input('email')).'|'.$request->ip()));
+        RateLimiter::for('login', function (Request $request): array {
+            // Whether the name is text at all is for validation to say, which runs after this.
+            $typed = $request->input('email');
+            $address = (string) $request->ip();
+
+            return [
+                Limit::perMinute(5)->by(mb_strtolower(is_string($typed) ? $typed : '').'|'.$address),
+                Limit::perMinute(20)->by('address|'.IpUtils::anonymize($address, 0, 8)),
+            ];
+        });
 
         /*
          * Barcode lookups. Light, since it's one authenticated user in

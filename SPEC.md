@@ -1006,7 +1006,8 @@ anywhere, and a test asserts `/register`, `/forgot-password` and `/reset-passwor
 all 404. The account is first created by `php artisan db:seed --class=SingleUserSeeder`,
 which **generates** a strong password and prints it once — nothing but the bcrypt
 hash is stored, and a full rotation from outside a session still means re-running
-the seeder with `SEED_USER_PASSWORD` set. Login is throttled 5/min per email+IP.
+the seeder with `SEED_USER_PASSWORD` set. Login is throttled 5/min per email+IP
+and 20/min per address (an IPv6 /64 counts as one); the request is capped at 16 KB.
 `remember` is always on: being logged out every two hours is how a food log stops
 being used.
 

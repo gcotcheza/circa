@@ -1,14 +1,19 @@
 <?php
 
 use Illuminate\Http\Request;
+use App\Http\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use App\Http\Middleware\CapSignInSize;
 use Illuminate\Foundation\Application;
 use App\Http\Middleware\NoStoreHtmlResponses;
 use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Validation\ValidationException;
 use App\Http\Middleware\StripControlCharacters;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Session\Middleware\StartSession as FrameworkStartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -158,7 +163,10 @@ return Application::configure(basePath: dirname(__DIR__))
             AuthenticateSession::class,
             HandleInertiaRequests::class,
             NoStoreHtmlResponses::class,
-        ]);
+        ], replace: [FrameworkStartSession::class => StartSession::class]);
+
+        // The router sorts `throttle:` to the front whatever the route says; the size check goes before it.
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: CapSignInSize::class);
 
         // Guests get the login page, not a 403 or a JSON auth error.
         $middleware->redirectGuestsTo(fn () => route('login'));
@@ -190,5 +198,17 @@ return Application::configure(basePath: dirname(__DIR__))
          */
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+
+        /*
+         * A refused form keeps nothing of what was typed: no screen reads it back,
+         * and Inertia keeps the form in the browser. A visitor's only form is the
+         * sign-in. See docs/rationale-app.md § "Signing in".
+         */
+        $exceptions->render(
+            fn (ValidationException $refusal, Request $request) => $request->is('api/*') || $request->expectsJson()
+                ? null
+                : redirect($refusal->redirectTo ?? ($request->user() === null ? route('login') : url()->previous()))
+                    ->withErrors($refusal->errors(), $refusal->errorBag),
         );
     })->create();

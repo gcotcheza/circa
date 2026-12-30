@@ -134,3 +134,8 @@ Schedule::command('photos:prune')
     // second copy mid-chunk would duplicate the work for nothing.
     ->withoutOverlapping()
     ->onOneServer();
+
+Schedule::command('sessions:prune')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
