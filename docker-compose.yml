@@ -1,19 +1,19 @@
 # =============================================================================
-# Health Tracker — Docker Compose (production, shared example.com VPS)
+# circa — Docker Compose (production)
 # =============================================================================
-# Served at https://health.example.com — its own origin, so the PWA gets its own
-# service-worker scope and storage (the example.com shared-origin collision
-# between Scribly and Reflection is exactly what this avoids).
+# Serve it from an origin of its own, such as https://health.example.com: the PWA
+# then gets its own service-worker scope and storage.
 #
-# The container publishes plain
-# HTTP on a LOOPBACK port only (127.0.0.1:3083) and the host's nginx terminates
-# TLS with the Cloudflare origin cert and proxies to it. Nothing here is
-# reachable from the internet except through host nginx -> Cloudflare.
+# The web container publishes plain HTTP on a LOOPBACK port only (127.0.0.1:3183).
+# The host's nginx terminates TLS and proxies to it, so nothing here is reachable
+# from the internet except through that nginx.
 #
-# Every container runs as a NON-ROOT user from day one — this app deliberately
-# does not inherit the root-container debt that Reflection/Scribly/KidsQuest
-# still carry. uid:gid 990:983 is the host `health-tracker` system user, so
-# bind-mounted files never end up root-owned (the Scribly cache-ownership trap).
+# Every container runs as a NON-ROOT user. uid:gid 990:983 should be the host user
+# that owns this checkout, so bind-mounted files never end up root-owned.
+#
+# The project, image, network and volume names are circa's own: with another
+# stack's names, a command run through this file would act on that stack.
+# decision: the-compose-names-are-circas-own
 #
 # CONTAINER HARDENING — WHAT EVERY SERVICE BELOW CARRIES, AND WHY
 #   security_opt: ['no-new-privileges:true']
@@ -41,7 +41,7 @@
 #   docker compose up -d --build
 #   docker compose exec app php artisan migrate     # already non-root: see above
 # =============================================================================
-name: health-tracker
+name: circa
 
 services:
   # --- PHP 8.5 / Laravel 13 -------------------------------------------------
@@ -51,7 +51,7 @@ services:
       args:
         APP_UID: '990'
         APP_GID: '983'
-    image: health-tracker/app:latest
+    image: circa/app:latest
     restart: unless-stopped
     user: '990:983'
     # See "CONTAINER HARDENING" in the header. php-fpm's stock pool directives
@@ -62,7 +62,7 @@ services:
     volumes:
       - './:/var/www/html'
     networks:
-      - health-tracker
+      - circa
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,7 +94,7 @@ services:
       args:
         APP_UID: '990'
         APP_GID: '983'
-    image: health-tracker/app:latest
+    image: circa/app:latest
     restart: unless-stopped
     user: '990:983'
     # Horizon forks and signals its own supervisors — that is pcntl/posix inside
@@ -105,7 +105,7 @@ services:
     volumes:
       - './:/var/www/html'
     networks:
-      - health-tracker
+      - circa
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,9 +128,9 @@ services:
   #
   # A HOST CRONTAB WAS THE OBVIOUS ALTERNATIVE AND IS WORSE. It would have to
   # `docker compose exec` its way in, it would run as whoever owns the crontab
-  # (the exact route by which Scribly's cache files ended up root-owned), and it
-  # would live outside the file that describes this stack — so a fresh
-  # `docker compose up` on a new box would come up quietly missing it.
+  # (which is how cache files end up root-owned), and it would live outside the
+  # file that describes this stack — so a fresh `docker compose up` on a new box
+  # would come up quietly missing it.
   #
   # `schedule:work` rather than a cron calling `schedule:run` every minute: it
   # is a long-lived self-ticking process, which is the shape compose supervises
@@ -145,7 +145,7 @@ services:
       args:
         APP_UID: '990'
         APP_GID: '983'
-    image: health-tracker/app:latest
+    image: circa/app:latest
     restart: unless-stopped
     user: '990:983'
     security_opt: ['no-new-privileges:true']
@@ -154,7 +154,7 @@ services:
     volumes:
       - './:/var/www/html'
     networks:
-      - health-tracker
+      - circa
     depends_on:
       postgres:
         condition: service_healthy
@@ -167,7 +167,7 @@ services:
   # host nginx to a loopback HTTP port. This thin sidecar bridges the two.
   web:
     build: ./docker/web
-    image: health-tracker/web:latest
+    image: circa/web:latest
     restart: unless-stopped
     user: '990:983'
     security_opt: ['no-new-privileges:true']
@@ -187,12 +187,12 @@ services:
     read_only: true
     tmpfs: ['/tmp']
     ports:
-      - '127.0.0.1:3083:8080'
+      - '127.0.0.1:3183:8080'
     volumes:
       - './:/var/www/html:ro'
       - './docker/web/nginx.conf:/etc/nginx/nginx.conf:ro'
     networks:
-      - health-tracker
+      - circa
     depends_on:
       - app
 
@@ -210,7 +210,7 @@ services:
   #   docker compose --profile build run --rm assets
   #
   # Same uid as everything else, so `node_modules/` and `public/build/` land
-  # owned by the host `health-tracker` user. HOME and the npm cache are pointed
+  # owned by the checkout's owner. HOME and the npm cache are pointed
   # at /tmp because the app uid has no home directory inside a stock node image.
   assets:
     image: node:24-alpine
@@ -225,7 +225,7 @@ services:
     volumes:
       - './:/var/www/html'
     networks:
-      - health-tracker
+      - circa
     command: ['sh', '-c', 'npm ci --no-audit --fund=false && npm run build']
 
   # --- Postgres 18 ----------------------------------------------------------
@@ -244,9 +244,9 @@ services:
     volumes:
       # postgres:18 moved PGDATA to /var/lib/postgresql/18/docker and declares
       # the VOLUME one level up — mount the parent or the data is not persisted.
-      - 'health-tracker-pgdata:/var/lib/postgresql'
+      - 'circa-pgdata:/var/lib/postgresql'
     networks:
-      - health-tracker
+      - circa
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "${DB_USERNAME}" -d "${DB_DATABASE}"']
       interval: 10s
@@ -295,9 +295,9 @@ services:
         fi
         exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
     volumes:
-      - 'health-tracker-redis:/data'
+      - 'circa-redis:/data'
     networks:
-      - health-tracker
+      - circa
     # `redis-cli ping` on its own stops being a health check the moment there is
     # a password, and does so SILENTLY: an unauthenticated PING answers "NOAUTH
     # Authentication required." and still EXITS 0, so the old test would have
@@ -316,11 +316,11 @@ services:
       retries: 5
 
 networks:
-  health-tracker:
+  circa:
     driver: bridge
 
 volumes:
-  health-tracker-pgdata:
+  circa-pgdata:
     driver: local
-  health-tracker-redis:
+  circa-redis:
     driver: local

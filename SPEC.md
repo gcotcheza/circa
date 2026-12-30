@@ -4,7 +4,7 @@ Refined 2026-08-07 from the original Claude-chat handoff. All factual claims bel
 verified against live sources on this date; corrections from v1 are baked in silently.
 
 Personal calorie/protein/weight tracking PWA. Single user, replaces a paid app.
-Deployed on a small VPS alongside a handful of other self-hosted apps.
+Deployed on a small VPS with Docker Compose.
 
 Design rationale that used to live in long code comments is extracted to
 `docs/rationale-app.md`, `docs/rationale-data.md` and `docs/rationale-frontend.md`;
@@ -12,22 +12,19 @@ in-code `See docs/... §` pointers reference it. Working conventions: `CLAUDE.md
 
 ## Stack (decided)
 - **Laravel 13** (`laravel/framework: ^13.0`) on **PHP 8.5** — latest stable of both;
-  PHP 8.5 is already the runtime of another app on this host. (*Not* Laravel 11 as v1 said —
-  L11 security support ended 2026-03-12 and L12's bug-fix window closes 2026-08-13.)
+  (*Not* Laravel 11 as v1 said — L11 security support ended 2026-03-12 and L12's bug-fix window closes 2026-08-13.)
 - **Inertia + Vue 3** (latest; no separate API layer for the UI)
-- **Postgres 18** (latest stable) — own `postgres:18-alpine` container; same
-  one-DB-container-per-app pattern as the other apps on the host (they're on 16 — no need to match)
+- **Postgres 18** (latest stable) — own `postgres:18-alpine` container, for
+  this app alone
 - **Redis (latest) + Laravel Horizon** for queues
-- **Docker Compose** on the existing VPS (user-confirmed). Containers run **non-root from
-  day one** — don't inherit the root-container debt the other three apps still carry.
+- **Docker Compose**. Containers run **non-root from day one**.
 - **Hostname: `health.example.com`** (own origin). The PWA needs its own service-worker
-  scope and storage; the example.com shared-origin storage collisions between Scribly and
-  Reflection are exactly what this avoids. Proxied through Cloudflare like everything else.
+  scope and storage, which an origin shared with another app cannot give it. Proxied
+  through Cloudflare.
 - Vision: **Anthropic API, `claude-opus-5`** with structured outputs
   (`output_config.format` json_schema / `messages.parse()`). At 3–5 photos/day this is
   roughly $0.03/photo ≈ a few dollars/month — model cost is not a design constraint.
-  Uses the existing Anthropic account (Reflection already calls the API from this host);
-  create a **separate API key** for this app so usage stays attributable per project.
+  Create a **separate API key** for this app so its usage stays attributable.
 - PWA: installable, camera capture, offline-tolerant logging (constraints in § iOS PWA).
 
 ## Data ingestion
@@ -1011,7 +1008,7 @@ the seeder with `SEED_USER_PASSWORD` set. Login is throttled 5/min per email+IP.
 being used.
 
 `bootstrap/app.php` trusts proxies at `*`. That is safe *because* the stack
-publishes on `127.0.0.1:3083` only — nothing on the internet reaches php-fpm
+publishes on `127.0.0.1:3183` only — nothing on the internet reaches php-fpm
 without traversing the host vhost, so no attacker is positioned to forge
 `X-Forwarded-*`. Publishing that port publicly would invalidate the reasoning.
 Session cookies are `secure` + `lax`.

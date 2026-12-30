@@ -57,7 +57,7 @@ return [
     | (or `?token=`). EMPTY MEANS DENY: an unset secret must never be read as
     | "no secret required". In production it is left unset, and the host vhost
     | 404s /horizon anyway — the token exists for a tunnelled look at
-    | 127.0.0.1:3083, not for public access.
+    | the web container's loopback port, not for public access.
     |
     */
 

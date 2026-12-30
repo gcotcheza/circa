@@ -14,10 +14,10 @@
 #     second worker's `down -v` takes the first worker's database with it.
 #   * `-f docker-compose.ci.yml` ONLY. Compose merges `docker-compose.yml` +
 #     `docker-compose.override.yml` by default, and that file describes
-#     PRODUCTION: named persistent volumes, a published port on 127.0.0.1:3083,
+#     PRODUCTION: named persistent volumes, a published loopback port,
 #     horizon, the scheduler. Inheriting any of it here would mean a CI run
 #     fighting the live site for a port and, far worse, a `down -v` reachable
-#     from a worktree that could delete `health-tracker_health-tracker-pgdata`.
+#     from a worktree that could delete production's database volume.
 #
 # So: no `name:` key in this file. There is deliberately no default project name
 # to fall back on, and ci.sh always passes `-p`.
@@ -50,7 +50,7 @@ services:
   # not root.
   #
   # THE IMAGE TAG IS `circa/app:ci`, NOT `:latest`, AND THAT IS THE WHOLE POINT.
-  # `docker-compose.yml` runs production off `health-tracker/app:latest`.
+  # `docker-compose.yml` runs production off the app image's `:latest` tag.
   # Building `:latest` from a worktree would silently re-point the tag the live
   # containers were created from, so the next `docker compose up -d` on the main
   # tree would pick up a worktree's image. A separate tag makes that impossible.

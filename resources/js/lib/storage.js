@@ -15,8 +15,8 @@ import { ref } from 'vue'
  * grant heuristics are worth spending on a real session.
  *
  * The outcome is shown and not merely logged, so the user can act on it. The
- * localStorage key is app-prefixed, the habit that stops the
- * Scribly/Reflection shared-origin collision from happening again.
+ * localStorage key is app-prefixed, so two apps served from one origin cannot
+ * overwrite each other's.
  */
 
 const KEY = 'health-tracker:storage-persistence'

@@ -110,7 +110,7 @@ final class ImagePackageFloorsTest extends TestCase
         }
 
         self::assertMatchesRegularExpression('/^    build: \.\/docker\/web$/m', $web[1], 'web is not built from '.self::WEB_DOCKERFILE.', so its floors reach no container.');
-        self::assertMatchesRegularExpression('/^    image: health-tracker\/web:latest$/m', $web[1], 'web does not run the image that its own build makes.');
+        self::assertMatchesRegularExpression('/^    image: circa\/web:latest$/m', $web[1], 'web does not run the image that its own build makes.');
     }
 
     public function test_the_floors_did_not_bring_unzip_back_into_the_app_image(): void

@@ -134,6 +134,49 @@ docker compose ps
 docker compose logs -f app
 ```
 
+The web container answers on `127.0.0.1:3183`.
+
+### Moving from the `health-tracker` names
+
+Skip this unless you ran circa while `docker-compose.yml` still said
+`name: health-tracker`. The project, images, network and volumes are now called
+`circa`, and the port went from 3083 to 3183. Your data stays in the old volumes
+until you copy it, and a start without the copy shows an empty app.
+
+First look at who owns the old name. `docker compose ls -a` prints the file behind
+every project: if `health-tracker` is not this checkout's file, or lists a second
+one, stop here, because the volumes may belong to that other app.
+
+**1. With the old version still checked out**, stop the stack. Never add `-v`: that
+deletes the volumes.
+
+```bash
+docker compose down
+```
+
+**2. Update the checkout**, then copy both volumes. Each command must print
+`copied`. If one does not, nothing was copied: the old volume has another name, or
+the new one already holds data.
+
+```bash
+docker compose run --rm --no-deps --user root \
+  -v health-tracker_health-tracker-pgdata:/from:ro postgres sh -c \
+  'test -e /from/18/docker/PG_VERSION && test ! -e /var/lib/postgresql/18/docker/PG_VERSION && cp -a /from/. /var/lib/postgresql/ && echo copied'
+
+docker compose run --rm --no-deps --user root \
+  -v health-tracker_health-tracker-redis:/from:ro redis sh -c \
+  'test -e /from/appendonlydir && test ! -e /data/appendonlydir && cp -a /from/. /data/ && echo copied'
+```
+
+**3. Start it**, and point your host's nginx at port 3183.
+
+```bash
+docker compose up -d --build
+```
+
+The old volumes are only read, so they are your way back. Keep them until you have
+seen your own data in the app.
+
 ### Building the front end (required — the site serves built assets)
 
 There is no dev server in this setup. `public/build` must exist, and it is built
@@ -252,9 +295,8 @@ docker compose exec app ls -R storage/app/private/meal-photos | head
 ```
 
 **The API key.** `ANTHROPIC_API_KEY` in `.env`, read through
-`config('services.anthropic.api_key')`. It is this app's **own dedicated key**,
-swapped in on 2026-08-09 and validated against a live call; the borrowed
-Reflection key it replaced was removed the same day. It lives in `.env` on the
+`config('services.anthropic.api_key')`. Give this app a **dedicated key**, so
+its usage stays attributable. It lives in `.env` on the
 server and is not in this repository — nothing here, including this file, should
 ever carry the value.
 
@@ -488,7 +530,7 @@ docker compose exec app php artisan photos:prune --days=30
 It runs itself daily at 03:20 local. **The scheduler is a compose service**
 (`scheduler`, running `php artisan schedule:work`) rather than a host crontab: a
 crontab would have to `docker compose exec` its way in, would run as whoever
-owns it — the exact route by which Scribly's cache files ended up root-owned —
+owns it — which is how cache files end up root-owned —
 and would be silently missing from a fresh `docker compose up` on a new box.
 
 ```bash
@@ -868,7 +910,7 @@ database inside its own stack. The one below is the *legacy* test database
 alongside production, kept because `.env.testing` still points at it:
 
 ```bash
-docker exec health-tracker-postgres-1 sh -c \
+docker compose exec postgres sh -c \
   'psql -U $POSTGRES_USER -d postgres -c "CREATE DATABASE health_tracker_test OWNER health_tracker;"'
 ```
 
