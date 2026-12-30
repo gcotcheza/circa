@@ -17,7 +17,8 @@ in-code `See docs/... §` pointers reference it. Working conventions: `CLAUDE.md
 - **Postgres 18** (latest stable) — own `postgres:18.7-alpine` container, pinned by digest, for
   this app alone
 - **Redis** (`redis:8.12.2-alpine`, pinned by digest) **+ Laravel Horizon** for queues
-- **Docker Compose**. Containers run **non-root from day one**.
+- **Docker Compose**. Every server runs as a **non-root** user; root only starts
+  postgres and the one-shot `redis-data-owner`.
 - **Hostname: `health.example.com`** (own origin). The PWA needs its own service-worker
   scope and storage, which an origin shared with another app cannot give it. Proxied
   through Cloudflare.

@@ -134,7 +134,7 @@ services:
       - 'synchronous_commit=off'
       - '-c'
       - 'full_page_writes=off'
-      # Small: two of these stacks may be up at once and the box has ~7.6 GB.
+      # Small: two of these stacks may be up at once.
       - '-c'
       - 'shared_buffers=32MB'
       - '-c'

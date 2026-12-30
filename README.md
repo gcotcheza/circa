@@ -80,7 +80,8 @@ array returns `422`.
   queue (`horizon` compose service, one worker, non-root)
 - `scheduler` compose service (`schedule:work`) — photo retention, daily
 - Anthropic PHP SDK (`anthropic-ai/sdk`), `claude-opus-5`, structured outputs
-- Docker Compose — **every container runs as a non-root user from day one**
+- Docker Compose — **every server runs as a non-root user**; root only starts
+  postgres and the one-shot `redis-data-owner`
 - `docs/rationale-app.md`, `docs/rationale-data.md`, `docs/rationale-frontend.md`
   — extracted design rationale; in-code `See docs/... §` comments point here
 - `docs/DECISIONS.md` — the engineering *why*: how this repository is gated and
@@ -100,9 +101,11 @@ Beyond the non-root user, every service in `docker-compose.yml` carries:
 
 `postgres` deliberately **keeps** its capabilities: its official entrypoint
 starts as root and drops privileges, which needs `CHOWN`, `SETUID`, `SETGID`,
-`DAC_OVERRIDE` and `FOWNER`. `redis` runs as its own uid, 2999, from the start;
-`redis-data-owner` runs as root for a moment before it, hands it the files on its
-volume and exits, so `docker compose ps -a` shows that one as exited.
+`DAC_OVERRIDE` and `FOWNER`. `redis` runs as its own uid, 2999, from the start, and
+still has the default capabilities too. `redis-data-owner` runs as root for a moment
+before it, hands it the files on its volume and exits, so `docker compose ps -a`
+shows that one as exited. Start the stack with `docker compose up -d`, not with
+`start`, which refuses redis when that one-shot has no container.
 
 ### Redis authentication
 
@@ -141,6 +144,11 @@ Refreshing the lock for the pin is `composer update --lock` inside the app
 container and nothing else: it rewrites `content-hash` and adds
 `platform-overrides`, and the proof that it changed no dependency is the diff —
 two metadata lines, no package block.
+
+Redis data only goes forward: once a newer redis has rewritten its files, an older one
+may not read them. If you want a way back from an update that changes the redis
+version, stop the stack and copy the `circa_circa-redis` volume before you start the
+new version.
 
 ## Running it locally
 

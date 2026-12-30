@@ -91,9 +91,16 @@ final class PinsAgreeTest extends TestCase
     /** @return non-empty-list<string> */
     private function images(string $name, string $compose): array
     {
-        preg_match_all("/^\s*image:\s*['\"]?((?:[^\s'\"]+\/)?{$name}(?![\w.-])[^\s'\"]*)/m", $this->read($compose), $found);
+        $text = (string) preg_replace('/^[ \t]*#.*$/m', '', $this->read($compose));
+
+        preg_match_all("/^\s*image:\s*['\"]?((?:[^\s'\"]+\/)?{$name}(?![\w.-])[^\s'\"]*)/m", $text, $found);
 
         self::assertNotEmpty($found[1], "{$compose} names no {$name} image this test can read: adjust the test to the new form.");
+        self::assertCount(
+            (int) preg_match_all("/\b{$name}[:@]\w/", $text),
+            $found[1],
+            "{$compose} names a {$name} image in a form this test cannot read: write it as a plain `image:` line.",
+        );
 
         return $found[1];
     }

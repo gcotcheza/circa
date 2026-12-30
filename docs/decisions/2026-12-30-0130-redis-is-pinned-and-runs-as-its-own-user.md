@@ -2,7 +2,7 @@
 
 `docker-compose.yml` and `docker-compose.ci.yml` used floating images. A floating tag means whatever a machine last pulled, so the tests could run another version than the app, and a pull could change the version under existing data. Both files now name exact versions. Postgres and redis also carry the image digest, because a tag can be pushed again with other contents. Node only builds the assets; it has the exact version that `.nvmrc` names. `tests/Unit/Docker/PinsAgreeTest.php` keeps all of these the same.
 
-Redis ran as root. The image switches to its own user only when the command is `redis-server`, and the command here is a small `sh` script that decides whether a password is set. So the compose files now say `user: '2999:2999'`. The image's own user is 999, a number that often belongs to another account on the host; 2999 rarely does.
+In `docker-compose.yml` redis ran as root. The image switches to its own user only when the command is `redis-server`, and the command there is a small `sh` script that decides whether a password is set. So both compose files now say `user: '2999:2999'`. The image's own user is 999, a number that often belongs to another account on the host; 2999 rarely does.
 
 Files that a root-run redis wrote belong to root, and 2999 cannot open them. `redis-data-owner` gives everything on the volume to 2999 and exits, and redis waits until it has succeeded. It is a separate one-shot so that only one short command runs as root, with no port and no other mount, instead of the server itself. An `up` that starts redis runs it first, unless it is given `--no-deps`.
 
