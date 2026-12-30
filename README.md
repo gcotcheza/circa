@@ -171,8 +171,17 @@ also runs exact versions of postgres and redis: the copied redis data is taken t
 way back.
 
 Your meal photos, your import files and your `.env` are not in a volume but in the
-checkout itself, the first two under `storage/app`. Update that same checkout, or copy
-`storage/app` and `.env` into the new one before you delete the old.
+checkout itself, the first two under `storage/app` (the import files elsewhere if you
+set `FITAGE_IMPORT_DIR`). The simplest way is to update that same checkout. For a new
+one, stop the old stack (step 1), then copy them as root, so that they keep their
+owner, and check that the photos are there before you delete the old checkout. Copy an
+import directory of your own the same way.
+
+```bash
+mkdir -p <new>/storage/app
+cp -a <old>/storage/app/. <new>/storage/app/
+cp -a <old>/.env <new>/.env
+```
 
 First be sure who owns the old name. If another app called `health-tracker` has ever
 run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
