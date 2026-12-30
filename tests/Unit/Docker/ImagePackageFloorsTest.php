@@ -109,7 +109,7 @@ final class ImagePackageFloorsTest extends TestCase
             self::fail('docker-compose.yml has no `web:` service that this test can read.');
         }
 
-        self::assertMatchesRegularExpression('/^    build: \.\/docker\/web$/m', $web[1], 'web is not built from '.self::WEB_DOCKERFILE.', so its floors reach no container.');
+        self::assertMatchesRegularExpression('/^    build:(?:\n      context:)? \.\/docker\/web$/m', $web[1], 'web is not built from '.self::WEB_DOCKERFILE.', so its floors reach no container.');
         self::assertMatchesRegularExpression('/^    image: circa\/web:latest$/m', $web[1], 'web does not run the image that its own build makes.');
     }
 

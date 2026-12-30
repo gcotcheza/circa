@@ -6,6 +6,6 @@ So the project, the images (`circa/app`, `circa/web`), the network and the volum
 
 The database keeps its name, `health_tracker`. It lives inside this stack's own volume, where it can meet no other, and renaming it would be a migration for nothing.
 
-The price: somebody who already ran circa has to copy two volumes and change one port in their own nginx. The README gives the steps; they only read the old volumes, and they refuse to write over a new one that holds data.
+The price: somebody who already ran circa has to copy two volumes and change one port in their own nginx. The README gives the steps; they only read the old volumes, refuse to copy a database that is still running, and refuse a new volume that already holds one.
 
 `tests/Unit/Docker/ComposeNamesTest.php` fails if the old name or the old port comes back into `docker-compose.yml`.

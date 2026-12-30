@@ -8,8 +8,8 @@
 # The host's nginx terminates TLS and proxies to it, so nothing here is reachable
 # from the internet except through that nginx.
 #
-# Every container runs as a NON-ROOT user. uid:gid 990:983 should be the host user
-# that owns this checkout, so bind-mounted files never end up root-owned.
+# The app's own containers run as a NON-ROOT user. uid:gid 990:983 should be the host
+# user that owns this checkout, so bind-mounted files never end up root-owned.
 #
 # The project, image, network and volume names are circa's own: with another
 # stack's names, a command run through this file would act on that stack.

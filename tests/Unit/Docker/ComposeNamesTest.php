@@ -19,6 +19,7 @@ final class ComposeNamesTest extends TestCase
             'docker-compose.yml carries a health-tracker name, so on a machine that runs a stack of that name a command here acts on it.',
         );
         self::assertStringNotContainsString('3083', $compose, 'docker-compose.yml is back on port 3083, which another stack may hold.');
+        self::assertDoesNotMatchRegularExpression('/^\s*container_name:/m', $compose, 'A fixed container name is shared by every stack on the machine.');
     }
 
     public function test_the_project_and_the_built_images_are_named_circa(): void

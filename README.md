@@ -143,30 +143,37 @@ Skip this unless you ran circa while `docker-compose.yml` still said
 `circa`, and the port went from 3083 to 3183. Your data stays in the old volumes
 until you copy it, and a start without the copy shows an empty app.
 
-First look at who owns the old name. `docker compose ls -a` prints the file behind
-every project: if `health-tracker` is not this checkout's file, or lists a second
-one, stop here, because the volumes may belong to that other app.
+First be sure who owns the old name. If another app called `health-tracker` has ever
+run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
+prints the file behind every project that still has containers.
 
-**1. With the old version still checked out**, stop the stack. Never add `-v`: that
+**1. Stop the old stack**, from the old version or the new one. Never add `-v`: that
 deletes the volumes.
 
 ```bash
-docker compose down
+docker compose -p health-tracker down
 ```
 
-**2. Update the checkout**, then copy both volumes. Each command must print
-`copied`. If one does not, nothing was copied: the old volume has another name, or
-the new one already holds data.
+**2. In the new version, copy both volumes** before you start anything. Each command
+must print `copied`. If one stops without it and without an error from `cp`, it
+copied nothing: the old database still runs or was not stopped cleanly, the old
+volume has another name, or the new one already holds data.
 
 ```bash
 docker compose run --rm --no-deps --user root \
   -v health-tracker_health-tracker-pgdata:/from:ro postgres sh -c \
-  'test -e /from/18/docker/PG_VERSION && test ! -e /var/lib/postgresql/18/docker/PG_VERSION && cp -a /from/. /var/lib/postgresql/ && echo copied'
+  'test -e /from/18/docker/PG_VERSION && test ! -e /from/18/docker/postmaster.pid && test ! -e /var/lib/postgresql/18/docker/PG_VERSION && cp -a /from/. /var/lib/postgresql/ && echo copied'
 
 docker compose run --rm --no-deps --user root \
   -v health-tracker_health-tracker-redis:/from:ro redis sh -c \
   'test -e /from/appendonlydir && test ! -e /data/appendonlydir && cp -a /from/. /data/ && echo copied'
 ```
+
+An error from `cp`, or an interrupted copy, leaves part of the data in the new
+volume. Starting the new version too early leaves an empty database there. In both
+cases run `docker compose down`, remove that new volume by its name
+(`docker volume rm circa_circa-pgdata` or `docker volume rm circa_circa-redis`,
+never an old one) and copy again. That discards whatever the new volume held.
 
 **3. Start it**, and point your host's nginx at port 3183.
 
