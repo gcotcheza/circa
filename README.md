@@ -172,16 +172,8 @@ way back.
 
 Your meal photos, your import files and your `.env` are not in a volume but in the
 checkout itself, the first two under `storage/app` (the import files elsewhere if you
-set `FITAGE_IMPORT_DIR`). The simplest way is to update that same checkout. For a new
-one, stop the old stack (step 1), then copy them as root, so that they keep their
-owner, and check that the photos are there before you delete the old checkout. Copy an
-import directory of your own the same way.
-
-```bash
-mkdir -p <new>/storage/app
-cp -a <old>/storage/app/. <new>/storage/app/
-cp -a <old>/.env <new>/.env
-```
+set `FITAGE_IMPORT_DIR`). The simplest way is to update that same checkout; for a new
+one, take them along after step 1.
 
 First be sure who owns the old name. If another app called `health-tracker` has ever
 run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
@@ -192,6 +184,16 @@ deletes the volumes.
 
 ```bash
 docker compose -p health-tracker down
+```
+
+Only for a new checkout: copy your files into it now, as root, so that they keep their
+owner. This replaces a `.env` that is already there. Copy an import directory of your
+own the same way, and check that the photos are there before you delete the old checkout.
+
+```bash
+mkdir -p <new>/storage/app
+cp -a <old>/storage/app/. <new>/storage/app/
+cp -a <old>/.env <new>/.env
 ```
 
 **2. In the new version, copy both volumes** before you start anything. Each command
