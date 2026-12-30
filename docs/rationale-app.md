@@ -215,9 +215,8 @@ codebase this size, and would bury the real findings in the baseline.
 **Why one process, deliberately (`parallel.maximumNumberOfProcesses: 1`).**
 PHPStan parallelises by forking a worker per core, and each worker boots
 the whole framework through Larastan. The CI app container is capped at
-768 MB (`docker-compose.ci.yml`) and this box runs two of those stacks plus
-the live site, so four workers at ~250 MB each do not fit; when they don't,
-the workers die and PHPStan reports what the survivors found — three
+768 MB (`docker-compose.ci.yml`), so four workers at ~250 MB each do not
+fit; when they don't, the workers die and PHPStan reports what the survivors found — three
 consecutive runs on this codebase returned 487, 358 and 527 errors before
 this line existed. A single process is slower (~90s) but gives the same
 answer every time, which is the only kind of answer a baseline can be

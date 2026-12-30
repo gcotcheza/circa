@@ -106,7 +106,7 @@ services:
   # meant to be (stored generated columns using AT TIME ZONE, jsonb, enum CHECK
   # constraints), so testing against anything else tests a different schema.
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
     environment:
       POSTGRES_DB: health_tracker_test
       POSTGRES_USER: health_tracker
@@ -176,7 +176,8 @@ services:
   # If a test ever does, `scripts/ci.sh --redis` starts it, and `.env.testing`
   # already points REDIS_HOST at this service name.
   redis:
-    image: redis:alpine
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    user: '2999:2999'
     profiles: ['redis']
     # No appendonly and no volume — a cache that outlives one CI run is a cache
     # that leaks state into the next one.
@@ -204,7 +205,7 @@ services:
   #
   # node_modules lands in the worktree (102 MB, gitignored) and dies with it.
   assets:
-    image: node:24-alpine
+    image: node:24.22.1-alpine
     profiles: ['assets']
     user: '990:983'
     working_dir: /var/www/html

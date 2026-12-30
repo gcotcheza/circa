@@ -75,8 +75,8 @@ array returns `422`.
 ## Stack
 
 - Laravel 13 on PHP 8.5 (+ **ext-gd** for the photo re-encode and thumbnails)
-- Postgres 18 (`postgres:18-alpine`)
-- Redis + Laravel Horizon — the ingest parser and the vision job run on the
+- Postgres 18 (`postgres:18.7-alpine`, pinned by digest)
+- Redis (`redis:8.12.2-alpine`, pinned by digest) + Laravel Horizon — the ingest parser and the vision job run on the
   queue (`horizon` compose service, one worker, non-root)
 - `scheduler` compose service (`schedule:work`) — photo retention, daily
 - Anthropic PHP SDK (`anthropic-ai/sdk`), `claude-opus-5`, structured outputs
@@ -98,10 +98,11 @@ Beyond the non-root user, every service in `docker-compose.yml` carries:
 | `cap_drop: ALL` | `app`, `horizon`, `scheduler`, `web`, `assets` | they start as a non-root user, bind nothing under 1024 and chown nothing — the kernel's 14 default capabilities are all unused |
 | `read_only: true` + `tmpfs: /tmp` | `web` only | `docker/web/nginx.conf` already keeps the pid file and every `*_temp_path` under `/tmp`, and both its mounts are `:ro` |
 
-`postgres` and `redis` deliberately **keep** their capabilities: both official
-entrypoints start as root and drop privileges, which needs `CHOWN`, `SETUID`,
-`SETGID`, `DAC_OVERRIDE` and `FOWNER`. Trimming them to exactly that list is a
-follow-up with a smoke-test in front of it, not a one-line edit.
+`postgres` deliberately **keeps** its capabilities: its official entrypoint
+starts as root and drops privileges, which needs `CHOWN`, `SETUID`, `SETGID`,
+`DAC_OVERRIDE` and `FOWNER`. `redis` runs as its own uid, 2999, from the start;
+`redis-data-owner` runs as root for a moment before it, hands it the files on its
+volume and exits, so `docker compose ps -a` shows that one as exited.
 
 ### Redis authentication
 
@@ -126,6 +127,21 @@ Redis starts demanding the password the moment it is recreated, and a php-fpm
 holding the old config answers every request with `NOAUTH`. Restarting redis
 alone is the one way to break this.
 
+### Versions and pins
+
+`composer.lock` and `package-lock.json` are
+committed, `.nvmrc` says `24.22.1` and `composer.json`'s `config.platform.php` says
+`8.5.14` — the exact versions the images run (`docker/app/Dockerfile` is
+`php:8.5.14-fpm-alpine3.24`, pinned by digest, the `assets` service is `node:24.22.1-alpine`). The lockfiles
+pin what gets installed; the platform pin is what those installs are RESOLVED
+against, so that `composer update` run on a host with a different PHP resolves
+the way the image will. `require.php` is `^8.3` and says nothing about which of
+those is being built for, because it is a compatibility floor, not a target.
+Refreshing the lock for the pin is `composer update --lock` inside the app
+container and nothing else: it rewrites `content-hash` and adds
+`platform-overrides`, and the proof that it changed no dependency is the diff —
+two metadata lines, no package block.
+
 ## Running it locally
 
 ```bash
@@ -141,7 +157,10 @@ The web container answers on `127.0.0.1:3183`.
 Skip this unless you ran circa while `docker-compose.yml` still said
 `name: health-tracker`. The project, images, network and volumes are now called
 `circa`, and the port went from 3083 to 3183. Your data stays in the old volumes
-until you copy it, and a start without the copy shows an empty app.
+until you copy it, and a start without the copy shows an empty app. The new version
+also runs exact versions of postgres and redis: the copied redis data is taken to
+8.12.2, and an older redis may not read it afterwards, so the old volumes are the
+way back.
 
 First be sure who owns the old name. If another app called `health-tracker` has ever
 run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
@@ -168,6 +187,11 @@ docker compose run --rm --no-deps --user root \
   -v health-tracker_health-tracker-redis:/from:ro redis sh -c \
   'test -e /from/appendonlydir && test ! -e /data/appendonlydir && cp -a /from/. /data/ && echo copied'
 ```
+
+If the old database still ran, stop it with step 1. If it was not stopped cleanly,
+start the old version once and stop it again. Either way the redis volume may have
+been copied from a running redis too, or be out of date by now, so remove
+`circa_circa-redis` as well, as described below, before you copy again.
 
 An error from `cp`, or an interrupted copy, leaves part of the data in the new
 volume. Starting the new version too early leaves an empty database there. In both

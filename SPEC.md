@@ -14,9 +14,9 @@ in-code `See docs/... §` pointers reference it. Working conventions: `CLAUDE.md
 - **Laravel 13** (`laravel/framework: ^13.0`) on **PHP 8.5** — latest stable of both;
   (*Not* Laravel 11 as v1 said — L11 security support ended 2026-03-12 and L12's bug-fix window closes 2026-08-13.)
 - **Inertia + Vue 3** (latest; no separate API layer for the UI)
-- **Postgres 18** (latest stable) — own `postgres:18-alpine` container, for
+- **Postgres 18** (latest stable) — own `postgres:18.7-alpine` container, pinned by digest, for
   this app alone
-- **Redis (latest) + Laravel Horizon** for queues
+- **Redis** (`redis:8.12.2-alpine`, pinned by digest) **+ Laravel Horizon** for queues
 - **Docker Compose**. Containers run **non-root from day one**.
 - **Hostname: `health.example.com`** (own origin). The PWA needs its own service-worker
   scope and storage, which an origin shared with another app cannot give it. Proxied
@@ -1007,10 +1007,13 @@ the seeder with `SEED_USER_PASSWORD` set. Login is throttled 5/min per email+IP.
 `remember` is always on: being logged out every two hours is how a food log stops
 being used.
 
-`bootstrap/app.php` trusts proxies at `*`. That is safe *because* the stack
-publishes on `127.0.0.1:3183` only — nothing on the internet reaches php-fpm
-without traversing the host vhost, so no attacker is positioned to forge
-`X-Forwarded-*`. Publishing that port publicly would invalidate the reasoning.
+`bootstrap/app.php` trusts a proxy only on a private address (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`); loopback is left out on purpose,
+because nothing reaches php-fpm over it. That list is half of the protection: the
+nginx sidecar always calls from a private address, so whatever `X-Forwarded-*` it
+passes on is believed. The other half is the host vhost, which must SET those
+headers rather than append to what the client sent. Publishing on `127.0.0.1:3183`
+only keeps everyone behind that vhost; a public port would let a client forge them.
 Session cookies are `secure` + `lax`.
 
 **`POST /api/ingest` is untouched by all of it** — the api group carries no
