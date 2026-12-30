@@ -54,9 +54,13 @@ final class PinsAgreeTest extends TestCase
 
     public function test_the_root_one_shot_does_the_chown_and_nothing_else(): void
     {
-        self::assertSame(1, preg_match("/^      - '([\w.-]+):\/data'\n/m", $this->service('redis', self::APP_STACK), $volume), 'Mount a named volume on /data in redis.');
+        if (preg_match("/^      - '([\w.-]+):\/data'\n/m", $this->service('redis', self::APP_STACK), $volume) !== 1) {
+            self::fail('Mount a named volume on /data in redis.');
+        }
 
-        self::assertSame(1, preg_match('/^    image: .*\n/m', $this->service('redis', self::APP_STACK), $image), 'Give redis a plain `image:` line.');
+        if (preg_match('/^    image: .*\n/m', $this->service('redis', self::APP_STACK), $image) !== 1) {
+            self::fail('Give redis a plain `image:` line.');
+        }
 
         self::assertSame(
             $image[0].<<<YAML
@@ -88,7 +92,7 @@ final class PinsAgreeTest extends TestCase
         self::assertCount(1, array_unique($images), "Give every {$name} in both compose files the same version and digest.");
     }
 
-    /** @return non-empty-list<string> */
+    /** @return list<string> */
     private function images(string $name, string $compose): array
     {
         $text = (string) preg_replace('/^[ \t]*#.*$/m', '', $this->read($compose));
