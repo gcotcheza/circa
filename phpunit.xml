@@ -35,7 +35,7 @@
 
             Create the database once, in the postgres container:
 
-              docker exec health-tracker-postgres-1 sh -c \
+              docker compose exec postgres sh -c \
                 'psql -U $POSTGRES_USER -d postgres \
                  -c "CREATE DATABASE health_tracker_test OWNER health_tracker;"'
 

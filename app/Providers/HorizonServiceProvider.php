@@ -27,7 +27,7 @@ use Laravel\Horizon\HorizonApplicationServiceProvider;
  *  2. The host vhost returns 404 for
  *     /horizon before the request reaches PHP, so the internet can't
  *     reach it even if this gate is wrong.
- *  3. The in-stack nginx publishes on 127.0.0.1:3083 only, so the token
+ *  3. The in-stack nginx publishes on a loopback port only, so the token
  *     path is usable through an SSH tunnel and nowhere else.
  */
 final class HorizonServiceProvider extends HorizonApplicationServiceProvider

@@ -46,7 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
          * TRUSTED PROXIES — a list, no longer `at: '*'`.
          *
          * The request arrives having crossed two proxies: Cloudflare, then the
-         * host's nginx, which proxy_passes to 127.0.0.1:3083 — the compose
+         * host's nginx, which proxy_passes to a loopback port — the compose
          * stack's nginx sidecar, which speaks FastCGI to php-fpm. PHP therefore
          * sees a private container IP as REMOTE_ADDR and plain http as the
          * scheme, and without this every generated URL would be http:// and

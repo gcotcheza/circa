@@ -20,7 +20,7 @@ Artisan::command('inspire', function () {
 | minute.
 |
 | A COMPOSE SERVICE, NOT A HOST CRON: cron would `docker compose exec` in,
-| run as whichever user owns the crontab (how Scribly's cache files went
+| run as whichever user owns the crontab (how cache files end up
 | root-owned) and live outside the file describing this stack. `scheduler`
 | (`php artisan schedule:work`) restarts with the stack, runs as the app uid
 | like every container, needs no host state — and self-ticks rather than

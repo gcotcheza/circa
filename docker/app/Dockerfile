@@ -1,9 +1,9 @@
 # =============================================================================
 # Health Tracker — PHP 8.5 FPM application image
 # =============================================================================
-# Runs as a NON-ROOT user from day one (uid/gid match the host `health-tracker`
-# system user so bind-mounted files keep sane ownership and artisan never has to
-# be run as root on the host — that is what poisoned Scribly's cache files).
+# Runs as a NON-ROOT user from day one (uid/gid match the host user that
+# owns the checkout, so bind-mounted files keep sane ownership and artisan never
+# has to be run as root on the host, which leaves root-owned cache files behind).
 # =============================================================================
 FROM php:8.5.14-fpm-alpine3.24@sha256:b572e5f3b5aed06301919cdff705f1ce8e26a2f80cba4ae2533b9a81829cfdd0
 

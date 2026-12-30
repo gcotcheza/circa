@@ -75,12 +75,13 @@ array returns `422`.
 ## Stack
 
 - Laravel 13 on PHP 8.5 (+ **ext-gd** for the photo re-encode and thumbnails)
-- Postgres 18 (`postgres:18-alpine`)
-- Redis + Laravel Horizon — the ingest parser and the vision job run on the
+- Postgres 18 (`postgres:18.7-alpine`, pinned by digest)
+- Redis (`redis:8.12.2-alpine`, pinned by digest) + Laravel Horizon — the ingest parser and the vision job run on the
   queue (`horizon` compose service, one worker, non-root)
 - `scheduler` compose service (`schedule:work`) — photo retention, daily
 - Anthropic PHP SDK (`anthropic-ai/sdk`), `claude-opus-5`, structured outputs
-- Docker Compose — **every container runs as a non-root user from day one**
+- Docker Compose — **every server runs as a non-root user**; root only starts
+  postgres and the one-shot `redis-data-owner`
 - `docs/rationale-app.md`, `docs/rationale-data.md`, `docs/rationale-frontend.md`
   — extracted design rationale; in-code `See docs/... §` comments point here
 - `docs/DECISIONS.md` — the engineering *why*: how this repository is gated and
@@ -90,7 +91,7 @@ array returns `422`.
 
 ### Container hardening
 
-Beyond the non-root user, every service in `docker-compose.yml` carries:
+Every service in `docker-compose.yml` carries at least the first of these:
 
 | directive | where | why |
 |---|---|---|
@@ -98,10 +99,13 @@ Beyond the non-root user, every service in `docker-compose.yml` carries:
 | `cap_drop: ALL` | `app`, `horizon`, `scheduler`, `web`, `assets` | they start as a non-root user, bind nothing under 1024 and chown nothing — the kernel's 14 default capabilities are all unused |
 | `read_only: true` + `tmpfs: /tmp` | `web` only | `docker/web/nginx.conf` already keeps the pid file and every `*_temp_path` under `/tmp`, and both its mounts are `:ro` |
 
-`postgres` and `redis` deliberately **keep** their capabilities: both official
-entrypoints start as root and drop privileges, which needs `CHOWN`, `SETUID`,
-`SETGID`, `DAC_OVERRIDE` and `FOWNER`. Trimming them to exactly that list is a
-follow-up with a smoke-test in front of it, not a one-line edit.
+`postgres` deliberately **keeps** its capabilities: its official entrypoint
+starts as root and drops privileges, which needs `CHOWN`, `SETUID`, `SETGID`,
+`DAC_OVERRIDE` and `FOWNER`. `redis` runs as its own uid, 2999, from the start, and
+still has the default capabilities too. `redis-data-owner` runs as root for a moment
+before it, hands it the files on its volume and exits, so `docker compose ps -a`
+shows that one as exited. Start the stack with `docker compose up -d`:
+`docker compose start` fails for redis if that container has been removed.
 
 ### Redis authentication
 
@@ -126,6 +130,26 @@ Redis starts demanding the password the moment it is recreated, and a php-fpm
 holding the old config answers every request with `NOAUTH`. Restarting redis
 alone is the one way to break this.
 
+### Versions and pins
+
+`composer.lock` and `package-lock.json` are
+committed, `.nvmrc` says `24.22.1` and `composer.json`'s `config.platform.php` says
+`8.5.14` — the exact versions the images run (`docker/app/Dockerfile` is
+`php:8.5.14-fpm-alpine3.24`, pinned by digest, the `assets` service is `node:24.22.1-alpine`). The lockfiles
+pin what gets installed; the platform pin is what those installs are RESOLVED
+against, so that `composer update` run on a host with a different PHP resolves
+the way the image will. `require.php` is `^8.3` and says nothing about which of
+those is being built for, because it is a compatibility floor, not a target.
+Refreshing the lock for the pin is `composer update --lock` inside the app
+container and nothing else: it rewrites `content-hash` and adds
+`platform-overrides`, and the proof that it changed no dependency is the diff —
+two metadata lines, no package block.
+
+Redis data only goes forward: once a newer redis has rewritten its files, an older one
+may not read them. If you want a way back from an update that changes the redis
+version, stop the stack and copy the `circa_circa-redis` volume before you start the
+new version.
+
 ## Running it locally
 
 ```bash
@@ -133,6 +157,79 @@ docker compose up -d --build
 docker compose ps
 docker compose logs -f app
 ```
+
+The web container answers on `127.0.0.1:3183`.
+
+### Moving from the `health-tracker` names
+
+Skip this unless you ran circa while `docker-compose.yml` still said
+`name: health-tracker`. The project, images, network and volumes are now called
+`circa`, and the port went from 3083 to 3183. Your data stays in the old volumes
+until you copy it, and a start without the copy shows an empty app. The new version
+also runs exact versions of postgres and redis: the copied redis data is taken to
+8.12.2, and an older redis may not read it afterwards, so the old volumes are the
+way back.
+
+Your meal photos, your import files and your `.env` are not in a volume but in the
+checkout itself, the first two under `storage/app` (the import files elsewhere if you
+set `FITAGE_IMPORT_DIR`). The simplest way is to update that same checkout; for a new
+one, take them along after step 1.
+
+First be sure who owns the old name. If another app called `health-tracker` has ever
+run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
+prints the file behind every project that still has containers.
+
+**1. Stop the old stack**, from the old version or the new one. Never add `-v`: that
+deletes the volumes.
+
+```bash
+docker compose -p health-tracker down
+```
+
+Only for a new checkout: copy your files into it now, as root, so that they keep their
+owner. This replaces a `.env` that is already there. Copy an import directory of your
+own the same way, and check that the photos are there before you delete the old checkout.
+
+```bash
+mkdir -p <new>/storage/app
+cp -a <old>/storage/app/. <new>/storage/app/
+cp -a <old>/.env <new>/.env
+```
+
+**2. In the new version, copy both volumes** before you start anything. Each command
+must print `copied`. If one stops without it and without an error from `cp`, it
+copied nothing: the old database still runs or was not stopped cleanly, the old
+volume has another name, or the new one already holds data.
+
+```bash
+docker compose run --rm --no-deps --user root \
+  -v health-tracker_health-tracker-pgdata:/from:ro postgres sh -c \
+  'test -e /from/18/docker/PG_VERSION && test ! -e /from/18/docker/postmaster.pid && test ! -e /var/lib/postgresql/18/docker/PG_VERSION && cp -a /from/. /var/lib/postgresql/ && echo copied'
+
+docker compose run --rm --no-deps --user root \
+  -v health-tracker_health-tracker-redis:/from:ro redis sh -c \
+  'test -e /from/appendonlydir && test ! -e /data/appendonlydir && cp -a /from/. /data/ && echo copied'
+```
+
+If the old database still ran, stop it with step 1. If it was not stopped cleanly,
+start the old version once and stop it again. Either way the redis volume may have
+been copied from a running redis too, or be out of date by now, so remove
+`circa_circa-redis` as well, as described below, before you copy again.
+
+An error from `cp`, or an interrupted copy, leaves part of the data in the new
+volume. Starting the new version too early leaves an empty database there. In both
+cases run `docker compose down`, remove that new volume by its name
+(`docker volume rm circa_circa-pgdata` or `docker volume rm circa_circa-redis`,
+never an old one) and copy again. That discards whatever the new volume held.
+
+**3. Start it**, and point your host's nginx at port 3183.
+
+```bash
+docker compose up -d --build
+```
+
+The old volumes are only read, so they are your way back. Keep them until you have
+seen your own data in the app.
 
 ### Building the front end (required — the site serves built assets)
 
@@ -252,9 +349,8 @@ docker compose exec app ls -R storage/app/private/meal-photos | head
 ```
 
 **The API key.** `ANTHROPIC_API_KEY` in `.env`, read through
-`config('services.anthropic.api_key')`. It is this app's **own dedicated key**,
-swapped in on 2026-08-09 and validated against a live call; the borrowed
-Reflection key it replaced was removed the same day. It lives in `.env` on the
+`config('services.anthropic.api_key')`. Give this app a **dedicated key**, so
+its usage stays attributable. It lives in `.env` on the
 server and is not in this repository — nothing here, including this file, should
 ever carry the value.
 
@@ -488,7 +584,7 @@ docker compose exec app php artisan photos:prune --days=30
 It runs itself daily at 03:20 local. **The scheduler is a compose service**
 (`scheduler`, running `php artisan schedule:work`) rather than a host crontab: a
 crontab would have to `docker compose exec` its way in, would run as whoever
-owns it — the exact route by which Scribly's cache files ended up root-owned —
+owns it — which is how cache files end up root-owned —
 and would be silently missing from a fresh `docker compose up` on a new box.
 
 ```bash
@@ -868,7 +964,7 @@ database inside its own stack. The one below is the *legacy* test database
 alongside production, kept because `.env.testing` still points at it:
 
 ```bash
-docker exec health-tracker-postgres-1 sh -c \
+docker compose exec postgres sh -c \
   'psql -U $POSTGRES_USER -d postgres -c "CREATE DATABASE health_tracker_test OWNER health_tracker;"'
 ```
 
