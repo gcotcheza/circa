@@ -170,6 +170,10 @@ also runs exact versions of postgres and redis: the copied redis data is taken t
 8.12.2, and an older redis may not read it afterwards, so the old volumes are the
 way back.
 
+Your meal photos and your `.env` are not in a volume but in the checkout itself: the
+photos sit in `storage/app/private/meal-photos`. Update that same folder, or copy both
+into the new one before you delete the old.
+
 First be sure who owns the old name. If another app called `health-tracker` has ever
 run on this machine, stop here: the volumes may hold its data. `docker compose ls -a`
 prints the file behind every project that still has containers.
