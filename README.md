@@ -78,7 +78,7 @@ array returns `422`.
 - Postgres 18 (`postgres:18-alpine`)
 - Redis + Laravel Horizon — the ingest parser and the vision job run on the
   queue (`horizon` compose service, one worker, non-root)
-- `scheduler` compose service (`schedule:work`) — photo retention, daily
+- `scheduler` compose service (`schedule:work`) — the jobs in `routes/console.php`
 - Anthropic PHP SDK (`anthropic-ai/sdk`), `claude-opus-5`, structured outputs
 - Docker Compose — **every container runs as a non-root user from day one**
 - `docs/rationale-app.md`, `docs/rationale-data.md`, `docs/rationale-frontend.md`

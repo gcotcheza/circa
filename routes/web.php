@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Middleware\CapSignInSize;
 use App\Http\Controllers\DayController;
 use App\Http\Controllers\MealController;
 use App\Http\Controllers\TrendController;
@@ -54,8 +55,9 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
 
     // Throttled by email+IP (AppServiceProvider) — one account, one password
-    // to guess: this is the whole brute-force surface.
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
+    // to guess: this is the whole brute-force surface. And by address alone.
+    // See docs/rationale-app.md § "Signing in".
+    Route::post('/login', [LoginController::class, 'store'])->middleware([CapSignInSize::class, 'throttle:login']);
 });
 
 Route::middleware('auth')->group(function (): void {
